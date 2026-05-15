@@ -1,0 +1,29 @@
+{
+  "index_patterns": ["hot-logs-*"],
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "index.refresh_interval": "5s",
+      "index.codec": "best_compression"
+    },
+    "mappings": {
+      "dynamic": "strict",
+      "properties": {
+        "timestamp":        { "type": "date", "format": "strict_date_optional_time_nanos" },
+        "severity_text":    { "type": "keyword" },
+        "severity_number":  { "type": "short" },
+        "service_name":     { "type": "keyword" },
+        "service_version":  { "type": "keyword" },
+        "host_name":        { "type": "keyword" },
+        "trace_id":         { "type": "keyword" },
+        "span_id":          { "type": "keyword" },
+        "request_id":       { "type": "keyword" },
+        "http_method":      { "type": "keyword" },
+        "http_status_code": { "type": "short" },
+        "body":             { "type": "text", "analyzer": "standard", "index_options": "offsets" },
+        "stacktrace":       { "type": "text", "analyzer": "standard", "index_options": "offsets" }
+      }
+    }
+  }
+}

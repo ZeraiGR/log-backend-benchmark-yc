@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars and fill in real values.
+# Reuse the same cloud_id / folder_id / iam_token / ssh_pubkey from
+# the main terraform/environments/bench/terraform.tfvars — this stack
+# provisions a completely separate VPC and resources, no shared state.
+
+cloud_id  = "b1g000000000000000"
+folder_id = "b1g111111111111111"
+iam_token = "t1.9eu..."
+
+# Same OpenSSH pubkey as the main stack so the laptop key works.
+ssh_pubkey = "ssh-ed25519 AAAA... user@host"

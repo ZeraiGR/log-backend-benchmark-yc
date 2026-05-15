@@ -1,0 +1,67 @@
+# OTel Collector config for the Loki-only experiment.
+# Runs on bench-loki-loadgen alongside the generator. Receives OTLP/gRPC
+# from the generator on localhost:4317 and forwards OTLP/HTTP to the
+# Loki gateway (NodePort on a K8s worker, address in LOKI_GATEWAY env).
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: "0.0.0.0:4317"
+        max_recv_msg_size_mib: 64
+
+processors:
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 2000
+    timeout: 500ms
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 3072
+    spike_limit_mib: 512
+  # Append request_id / trace_id / stacktrace to the log body so Loki's
+  # line-filter operator (|=) can match them. Loki forwards OTLP
+  # attributes as structured metadata which `|=` does not scan — so we
+  # promote those fields into the log line itself. This keeps the
+  # driver's existing LogQL queries (which use `|=`) functional without
+  # special-casing Loki in the Go code.
+  transform/enrich_body:
+    log_statements:
+      - context: log
+        statements:
+          - set(body, Concat([body, "|", attributes["request_id"]], "")) where attributes["request_id"] != nil
+          - set(body, Concat([body, "|", attributes["trace_id"]], ""))   where attributes["trace_id"]   != nil
+          - set(body, Concat([body, "|", attributes["exception.stacktrace"]], "")) where attributes["exception.stacktrace"] != nil
+
+exporters:
+  # Loki 3.x receives OTLP HTTP at /otlp on the gateway.
+  otlphttp/loki:
+    endpoint: "${env:LOKI_GATEWAY}/otlp"
+    headers:
+      X-Scope-OrgID: "${env:LOKI_TENANT}"
+    retry_on_failure:
+      enabled: true
+      initial_interval: 1s
+      max_interval: 10s
+      max_elapsed_time: 60s
+    sending_queue:
+      enabled: true
+      num_consumers: 8
+      queue_size: 5000
+
+service:
+  pipelines:
+    logs:
+      receivers:  [otlp]
+      processors: [memory_limiter, transform/enrich_body, batch]
+      exporters:  [otlphttp/loki]
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: "0.0.0.0"
+                port: 8888
+    logs:
+      level: warn

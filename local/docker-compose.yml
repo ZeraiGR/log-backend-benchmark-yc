@@ -1,0 +1,68 @@
+# Local replica of two of the four backends from §4.2 of the thesis.
+# Used by scripts/run_local_experiment.sh to produce real JSONL
+# measurements on a developer laptop without provisioning Yandex Cloud.
+#
+# What's missing vs the cloud stand:
+#   - YDB local: skipped; bulk load via the adapter is non-trivial in compose.
+#   - Loki: skipped; distributed-mode chart requires MK8S.
+#   - OTel Collector fan-out: bypassed; we bulk-load the JSONL directly
+#     into each backend via its HTTP API. Same data, shorter pipeline.
+#
+# Network: a private bridge so containers can talk to each other by
+# service name; the host reaches them on 127.0.0.1:<published-port>.
+
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.10
+    container_name: bench-local-clickhouse
+    ports:
+      - "127.0.0.1:18123:8123"   # HTTP
+      - "127.0.0.1:19000:9000"   # native (for clickhouse-client if you want)
+    environment:
+      CLICKHOUSE_DB: bench
+      CLICKHOUSE_USER: bench
+      CLICKHOUSE_PASSWORD: bench
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- --user=bench --password=bench 'http://localhost:8123/ping' | grep -q Ok"]
+      interval: 3s
+      timeout: 2s
+      retries: 30
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+
+  opensearch:
+    image: opensearchproject/opensearch:3.1.0
+    container_name: bench-local-opensearch
+    ports:
+      - "127.0.0.1:19200:9200"
+    environment:
+      cluster.name: bench-local
+      node.name: bench-local-node
+      discovery.type: single-node
+      bootstrap.memory_lock: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      DISABLE_SECURITY_PLUGIN: "true"
+      OPENSEARCH_JAVA_OPTS: "-Xms1g -Xmx1g"
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health | grep -E '\"status\":\"(green|yellow)\"'"]
+      interval: 3s
+      timeout: 2s
+      retries: 60
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+
+volumes:
+  clickhouse-data:
+  opensearch-data:

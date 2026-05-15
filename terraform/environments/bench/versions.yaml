@@ -1,0 +1,28 @@
+# Frozen versions of every component used in the experiment.
+# Cross-checked against Yandex Cloud / upstream registries on 2026-05-04.
+# Bump deliberately; the analysis pipeline tags each result with these
+# values so that comparisons across versions stay traceable.
+
+infrastructure:
+  terraform_provider_yandex: "0.201.0"
+  yandex_cloud_region: "ru-central1"
+  availability_zone: "ru-central1-a"
+
+managed_services:
+  opensearch_version: "3.5"
+  clickhouse_version: "26.3"
+  ydb_version: "25.3"
+  kubernetes_version: "1.33"
+
+applications:
+  loki_helm_chart: "7.0.0"
+  # Chart 7.0.0 ships with appVersion 3.6.7; align image to avoid
+  # untested-combination risk. To target Loki 3.7.1 override loki.image.tag.
+  loki_image: "grafana/loki:3.6.7"
+  otelcol_contrib: "0.151.0"
+  grafana_alloy: "1.16.0"
+
+runtime:
+  go_version: "1.25.3"
+  os: "Ubuntu 24.04 LTS"
+  kernel: "6.8.0-generic"

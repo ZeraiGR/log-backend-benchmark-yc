@@ -1,0 +1,14 @@
+[Unit]
+Description=OpenTelemetry Collector (hot-logs benchmark)
+After=network.target
+
+[Service]
+EnvironmentFile=-/etc/otelcol/env
+ExecStart=/usr/local/bin/otelcol-contrib --config /etc/otelcol/config.yaml
+Restart=on-failure
+LimitNOFILE=65536
+User=otelcol
+Group=otelcol
+
+[Install]
+WantedBy=multi-user.target

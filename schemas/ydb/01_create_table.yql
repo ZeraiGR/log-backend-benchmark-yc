@@ -1,0 +1,34 @@
+-- Hot-logs benchmark — YDB DDL.
+--
+-- Composite PK = (shard_id, bucket_ts, timestamp, log_id) keeps writes
+-- from clustering on a single tablet; queries that bound shard_id and
+-- bucket_ts hit only the relevant partitions. Replace <db-id> below
+-- with the actual database UUID, or PRAGMA TablePathPrefix it.
+
+CREATE TABLE IF NOT EXISTS hot_logs (
+    shard_id         Uint8,
+    bucket_ts        Uint32,
+    timestamp        Timestamp,
+    log_id           Utf8,
+
+    severity_text    Utf8,
+    severity_number  Uint8,
+    service_name     Utf8,
+    service_version  Utf8,
+    host_name        Utf8,
+    trace_id         Utf8,
+    span_id          Utf8,
+    request_id       Utf8,
+    http_method      Utf8,
+    http_status_code Uint16,
+    body             Utf8,
+    stacktrace       Utf8,
+
+    PRIMARY KEY (shard_id, bucket_ts, timestamp, log_id)
+)
+WITH (
+    AUTO_PARTITIONING_BY_SIZE          = ENABLED,
+    AUTO_PARTITIONING_BY_LOAD          = ENABLED,
+    AUTO_PARTITIONING_PARTITION_SIZE_MB = 2048,
+    TTL = Interval("P7D") ON timestamp
+);

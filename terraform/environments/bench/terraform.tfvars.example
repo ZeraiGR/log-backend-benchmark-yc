@@ -1,0 +1,41 @@
+# Copy to terraform.tfvars and fill in real values.
+# Use `yc config get cloud-id` / `yc config get folder-id` to discover.
+
+cloud_id  = "b1g000000000000000"
+folder_id = "b1g111111111111111"
+
+# `yc iam create-token` produces a 12h IAM token.
+iam_token = "t1.9eu..."
+
+# OpenSSH public key. Single line, OR multi-line if you need to seed
+# additional keys (e.g. the one bench-driver generates for inside-VPC
+# operations — see scripts/setup_internal_ssh.sh).
+ssh_pubkey = "ssh-ed25519 AAAA... user@host"
+
+# MDB cluster passwords MUST contain at least 3 of 4 character classes:
+# uppercase, lowercase, digits, special characters. Yandex MDB enforces
+# this on cluster creation and rejects weaker passwords with InvalidArgument.
+opensearch_admin_password = "Bench-OpenSearch-2026!"
+clickhouse_admin_password = "Bench-ClickHouse-2026!"
+
+# --- Operator access mode ---
+#
+# DEFAULT: driver_public_ip = true (SSH-bastion mode).
+#   Allocates one ephemeral (dynamic, not static) public IP on
+#   bench-driver. Costs 1 unit of vpc.externalAddressesCreation.rate
+#   on first VM creation; no further rate quota afterwards as long as
+#   you don't destroy and recreate the VM. The fully-automated path
+#   in scripts/provision.sh works with this mode.
+#
+# FALLBACK: driver_public_ip = false (serial-console mode).
+#   Flip to false ONLY if the rate quota is drained and you can't
+#   wait or get an increase. Zero public IPs anywhere; operator logs
+#   in to bench-driver via the YC web console's Serial console using
+#   the password below. Provisioning becomes semi-manual: scripts
+#   print paste blocks you submit through the console.
+driver_public_ip = true
+
+# Only used when driver_public_ip = false. Any plain string; not
+# subject to the MDB password complexity rules. Leave the default
+# placeholder when running in SSH-bastion mode.
+driver_console_password = "ChangeMe-2026!"

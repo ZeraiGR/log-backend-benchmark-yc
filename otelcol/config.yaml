@@ -1,0 +1,123 @@
+# OpenTelemetry Collector — fan-out pipeline for the hot-logs benchmark.
+#
+# Receives OTLP/gRPC from the load generator and forwards every record
+# in parallel to all four target systems. Identical batches reach each
+# system, eliminating per-system data variance from the experiment.
+#
+# Targets otelcol-contrib v0.151.0. Configs in this file use:
+#   - opensearch exporter with the v0.150+ schema (endpoints array,
+#     inline user/password, http block).
+#   - otlphttp/loki instead of the removed loki exporter — Loki 3.x
+#     accepts OTLP at /otlp.
+#   - service.telemetry.metrics.readers (the new schema; the legacy
+#     `address` key was dropped in v0.130).
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: "0.0.0.0:4317"
+        max_recv_msg_size_mib: 64
+      http:
+        endpoint: "0.0.0.0:4318"
+
+processors:
+  batch:
+    send_batch_size: 1000
+    send_batch_max_size: 2000
+    timeout: 500ms
+
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 3072
+    spike_limit_mib: 512
+
+exporters:
+  # Class A — OpenSearch (new schema: endpoints array + user/password).
+  opensearch:
+    http:
+      endpoint: "https://${env:OPENSEARCH_HOST}:9200"
+      tls:
+        ca_file: /etc/ssl/yandex/CA.pem
+      auth:
+        authenticator: basicauth/opensearch
+    logs_index: "hot-logs"
+    retry_on_failure:
+      enabled: true
+      initial_interval: 1s
+      max_interval: 30s
+      max_elapsed_time: 300s
+    sending_queue:
+      enabled: true
+      num_consumers: 10
+      queue_size: 5000
+
+  # Class B — Loki via OTLP HTTP (the `loki` exporter was removed in
+  # v0.150). Loki 3.x exposes /otlp on the gateway and translates OTLP
+  # log records into its native streams.
+  otlphttp/loki:
+    endpoint: "http://${env:LOKI_GATEWAY_HOST}/otlp"
+    headers:
+      X-Scope-OrgID: bench
+    retry_on_failure:
+      enabled: true
+      initial_interval: 1s
+    sending_queue:
+      enabled: true
+      num_consumers: 10
+      queue_size: 5000
+
+  # Class C — ClickHouse. tls.ca_file is required because the
+  # collector's clickhouse exporter does its own TLS verification and
+  # doesn't consult the system trust store on Go ≥ 1.18 by default.
+  clickhouse:
+    endpoint: "tcp://${env:CLICKHOUSE_HOST}:9440?secure=true"
+    username: bench
+    password: "${env:CLICKHOUSE_PASSWORD}"
+    database: bench
+    logs_table_name: hot_logs_base
+    ttl: 168h
+    timeout: 10s
+    tls:
+      ca_file: /etc/ssl/yandex/CA.pem
+    retry_on_failure:
+      enabled: true
+    sending_queue:
+      enabled: true
+      num_consumers: 5
+      queue_size: 5000
+
+  # Class D — YDB through the bundled HTTP adapter.
+  otlphttp/ydb_adapter:
+    endpoint: "http://${env:YDB_ADAPTER_HOST}:8080"
+    tls:
+      insecure: true
+
+extensions:
+  basicauth/opensearch:
+    client_auth:
+      username: admin
+      password: "${env:OPENSEARCH_PASSWORD}"
+  health_check:
+    endpoint: "0.0.0.0:13133"
+
+service:
+  extensions: [basicauth/opensearch, health_check]
+  pipelines:
+    logs:
+      receivers:  [otlp]
+      processors: [memory_limiter, batch]
+      # Loki is omitted by default: it lives on MK8S (Phase 6) which is
+      # optional. Add `otlphttp/loki` to this list after `helm install loki`.
+      exporters:  [opensearch, clickhouse, otlphttp/ydb_adapter]
+  telemetry:
+    # New schema (v0.130+). Old `metrics: { address: "..." }` was dropped.
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: "0.0.0.0"
+                port: 8888
+    logs:
+      level: warn

@@ -1,0 +1,125 @@
+# Loki Helm chart values — chart 7.0.0 (appVersion 3.6.7), distributed
+# mode, S3 backend on Yandex Object Storage.
+# Apply with:
+#   helm repo add grafana https://grafana.github.io/helm-charts
+#   helm upgrade --install loki grafana/loki --version 7.0.0 -n bench \
+#       -f loki/values.yaml \
+#       --set loki.storage.s3.access_key_id=$LOKI_S3_ACCESS_KEY \
+#       --set loki.storage.s3.secret_access_key=$LOKI_S3_SECRET_KEY
+
+deploymentMode: Distributed
+
+loki:
+  image:
+    tag: "3.6.7"
+  schemaConfig:
+    configs:
+      - from: "2024-01-01"
+        store: tsdb
+        object_store: s3
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h
+
+  storage:
+    type: s3
+    bucketNames:
+      chunks: bench-loki-chunks
+      ruler:  bench-loki-ruler
+      admin:  bench-loki-admin
+    s3:
+      endpoint: storage.yandexcloud.net
+      region: ru-central1
+      access_key_id: ${LOKI_S3_ACCESS_KEY}
+      secret_access_key: ${LOKI_S3_SECRET_KEY}
+      s3ForcePathStyle: true
+      insecure: false
+
+  limits_config:
+    max_label_names_per_series: 15
+    max_label_value_length: 2048
+    ingestion_rate_mb: 256
+    ingestion_burst_size_mb: 512
+    max_streams_per_user: 0
+    max_cache_freshness_per_query: 10m
+    retention_period: 168h
+
+  storage_config:
+    tsdb_shipper:
+      active_index_directory: /var/loki/tsdb-index
+      cache_location: /var/loki/tsdb-cache
+      cache_ttl: 24h
+
+  compactor:
+    retention_enabled: true
+    retention_delete_delay: 2h
+    working_directory: /var/loki/compactor
+    delete_request_store: s3
+
+distributor:
+  replicas: 2
+  maxUnavailable: 1
+  resources:
+    requests: { cpu: "500m", memory: "512Mi" }
+    limits:   { cpu: "2",    memory: "2Gi"  }
+
+ingester:
+  replicas: 3
+  maxUnavailable: 1
+  resources:
+    requests: { cpu: "1",  memory: "2Gi" }
+    limits:   { cpu: "4",  memory: "8Gi" }
+  persistence:
+    enabled: true
+    # Trimmed from 20 Gi to 10 Gi to stay under the network-ssd quota.
+    size: 10Gi
+    storageClass: yc-network-ssd
+
+querier:
+  replicas: 2
+  maxUnavailable: 1
+  resources:
+    requests: { cpu: "500m", memory: "1Gi" }
+    limits:   { cpu: "2",    memory: "4Gi" }
+
+queryFrontend:
+  replicas: 1
+
+queryScheduler:
+  replicas: 1
+
+compactor:
+  replicas: 1
+
+indexGateway:
+  replicas: 1
+  persistence:
+    enabled: true
+    size: 5Gi
+    storageClass: yc-network-ssd
+
+gateway:
+  enabled: true
+  replicas: 1
+  service:
+    type: ClusterIP
+
+# Disable single-binary defaults that conflict with distributed mode.
+singleBinary:
+  replicas: 0
+
+backend:
+  replicas: 0
+read:
+  replicas: 0
+write:
+  replicas: 0
+
+monitoring:
+  selfMonitoring:
+    enabled: false
+  serviceMonitor:
+    enabled: false
+test:
+  enabled: false

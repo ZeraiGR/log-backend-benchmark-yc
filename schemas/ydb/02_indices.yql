@@ -1,0 +1,11 @@
+-- Global async secondary indices for the two correlation patterns:
+-- Q1 (request_id lookup) and Q4 (trace_id correlation).
+ALTER TABLE hot_logs
+    ADD INDEX idx_request_id GLOBAL ASYNC
+        ON (request_id, timestamp)
+        COVER (service_name, severity_text, body);
+
+ALTER TABLE hot_logs
+    ADD INDEX idx_trace_id GLOBAL ASYNC
+        ON (trace_id, timestamp)
+        COVER (service_name, severity_text, body);

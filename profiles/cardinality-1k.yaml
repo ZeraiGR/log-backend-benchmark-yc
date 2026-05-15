@@ -1,0 +1,27 @@
+# F1=1k: low cardinality of trace_id and request_id
+seed: 42
+trace_id_cardinality: 1000
+request_id_cardinality: 1000
+span_id_cardinality: 100000
+services:
+  - { name: checkout, version: "1.42.0", weight: 0.30, endpoints: ["/cart","/order","/pay"] }
+  - { name: catalog,  version: "2.7.1",  weight: 0.25, endpoints: ["/items","/search","/promo"] }
+  - { name: auth,     version: "0.9.4",  weight: 0.15, endpoints: ["/login","/logout","/refresh"] }
+  - { name: delivery, version: "3.1.0",  weight: 0.15, endpoints: ["/track","/estimate"] }
+  - { name: search,   version: "1.0.7",  weight: 0.10, endpoints: ["/q","/suggest"] }
+  - { name: billing,  version: "4.2.0",  weight: 0.05, endpoints: ["/invoice","/refund"] }
+hosts:   [node-a01, node-a02, node-a03, node-a04, node-a05]
+methods: [GET, POST, PUT, DELETE, PATCH]
+level_weights: { INFO: 0.85, WARN: 0.10, ERROR: 0.04, DEBUG: 0.01 }
+body_size_mean_bytes:  200
+body_size_sigma_bytes: 80
+stacktrace_frequency: 0.10
+stacktrace_lines_min: 15
+stacktrace_lines_max: 25
+profile:
+  steady_rate_rps: 50000
+  burst_multiplier: 1.0
+  burst_duration: 0s
+  burst_interval: 0s
+  burst_stacktrace_frequency: 0.10
+  burst_level_weights: { INFO: 0.85, WARN: 0.10, ERROR: 0.04, DEBUG: 0.01 }
